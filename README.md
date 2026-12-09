@@ -3,11 +3,12 @@
 Loom / Awesome Screenshot jaisa Chrome extension, lekin bilkul free aur koi time limit nahi.
 
 - Poori screen, koi window ya koi tab record karein
-- Camera bubble (floating, draggable) jo screen ke saath record hota hai
+- Camera bubble jo har Chrome tab par ek hi jagah fixed rehta hai (drag karke jagah badlein, yaad rehti hai); option se Chrome ke bahar bhi
 - Microphone + tab/system audio, dono mix
 - Pause / Resume, 3-second countdown, shortcut **Alt+Shift+R**
 - MP4 ya WebM, 720p / 1080p / 1440p
-- **Download** karein, ya ek click mein **apni GitHub repo par upload** karke share link copy karein
+- **Share link recording shuru hote hi** ban kar copy ho jata hai; Stop dabate hi video **khud GitHub par upload** ho jati hai
+- Client link pehle khol le to page intezar karta hai aur video aate hi khud chal jati hai
 - "My videos" mein saari uploaded videos, copy link aur delete
 
 Videos is repo ki **`videos` release** mein file ki tarah save hoti hain (har file 2 GB tak), aur

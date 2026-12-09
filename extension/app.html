@@ -46,11 +46,17 @@
 
           <label class="toggle"><input type="checkbox" id="optCountdown" checked><span>3-second countdown</span></label>
           <span></span>
+
+          <label class="toggle"><input type="checkbox" id="optAutoUpload" checked><span>Auto-upload to GitHub</span></label>
+          <span class="hint">Stop dabate hi upload, link pehle se copy</span>
+
+          <label class="toggle"><input type="checkbox" id="optPip"><span>Bubble Chrome ke bahar bhi</span></label>
+          <span class="hint">Doosri apps (Word, VS Code...) par bhi floating camera. Off = har Chrome tab par fixed bubble.</span>
         </div>
 
         <div id="camPreviewWrap" hidden>
           <video id="camPreview" autoplay muted playsinline></video>
-          <p class="hint">Recording start hote hi camera ek floating bubble (picture-in-picture) mein aa jayega jo screen ke saath record hoga. Usay kahin bhi drag kar sakte hain.</p>
+          <p class="hint">Camera bubble ab jis bhi tab par aap jayenge wahan neeche right corner mein fixed rahega aur screen ke saath record hoga. Drag karke jagah badal sakte hain, nayi jagah yaad rahegi.</p>
         </div>
 
         <button id="btnStart" class="primary big">● Start recording</button>
@@ -61,6 +67,11 @@
         <div class="rec-dot"></div>
         <div id="timer" class="timer">00:00</div>
         <p class="muted" id="recStatus">Recording... ye tab band na karein.</p>
+        <div id="liveLinkBox" class="share" hidden>
+          <input id="liveLink" readonly>
+          <button id="btnCopyLive">Copy</button>
+        </div>
+        <p class="hint" id="liveLinkHint" hidden>Link copy ho gaya. Client ko abhi bhej sakte hain, Stop ke baad video upload hote hi chal jayegi.</p>
         <div class="row">
           <button id="btnPause">❚❚ Pause</button>
           <button id="btnStop" class="primary">■ Stop</button>
@@ -72,11 +83,9 @@
         <h1>Your recording</h1>
         <video id="player" controls playsinline></video>
         <div class="meta" id="fileMeta"></div>
-        <label for="title">Title</label>
-        <input id="title" type="text" placeholder="e.g. Bug report - login page">
         <div class="row">
           <button id="btnDownload">⬇ Download</button>
-          <button id="btnUpload" class="primary">⬆ Upload to GitHub &amp; copy link</button>
+          <button id="btnUpload" class="primary">⬆ Upload to GitHub</button>
           <button id="btnNew">+ New recording</button>
         </div>
         <div id="uploadBox" hidden>
@@ -134,6 +143,7 @@
   </main>
 
   <div id="countdown" hidden><span>3</span></div>
+  <script src="bubble.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

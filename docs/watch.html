@@ -54,11 +54,22 @@
     const src = `https://github.com/${repo}/releases/download/videos/${encodeURIComponent(name)}`;
     v.src = src;
     document.getElementById('dl').href = src;
-    const pretty = name.replace(/\.(mp4|webm)$/i, '').replace(/^(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-\d\d_/, '$1 $2:$3 · ').replace(/-/g, ' ');
+    const mt = name.match(/^(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)/);
+    const pretty = mt
+      ? 'Recording · ' + new Date(+mt[1], mt[2] - 1, +mt[3], +mt[4], +mt[5]).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
+      : name.replace(/\.(mp4|webm)$/i, '');
     document.title = pretty + ' - MyLoom';
     document.getElementById('t').textContent = pretty;
+    // The link is shared before the upload finishes: keep checking until the video appears.
+    const m = document.getElementById('m');
+    let tries = 0, ready = false;
+    v.addEventListener('loadeddata', () => { ready = true; m.textContent = ''; });
     v.addEventListener('error', () => {
-      document.getElementById('m').textContent = 'Video load nahi hui. Ho sakta hai delete ho gayi ho, ya repo private ho.';
+      if (ready) return;
+      tries += 1;
+      if (tries > 360) { m.textContent = 'Video nahi mili. Ho sakta hai delete ho gayi ho.'; return; }
+      m.textContent = '⏳ Video abhi record/upload ho rahi hai... tayyar hote hi yahin khud chal jayegi.';
+      setTimeout(() => { v.src = src + '?t=' + Date.now(); }, 5000);
     });
     // recorded files have no duration header: jump to the end once so the seek bar works
     v.addEventListener('loadedmetadata', function once() {

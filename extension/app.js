@@ -63,7 +63,7 @@ async function fillDevices() {
 navigator.mediaDevices?.addEventListener?.('devicechange', fillDevices);
 
 // ---------- saved options ----------
-const OPT_IDS = ['optMic', 'optCam', 'optSys', 'optCountdown'];
+const OPT_IDS = ['optMic', 'optCam', 'optSys', 'optCountdown', 'optAutoUpload', 'optPip'];
 const VAL_IDS = ['optQuality', 'optFormat', 'micSelect', 'camSelect'];
 async function loadOptions() {
   const { opts = {} } = await store.get(['opts']);
@@ -71,6 +71,7 @@ async function loadOptions() {
   await fillDevices();
   VAL_IDS.forEach((id) => { if (opts[id] != null && [...$('#' + id).options].some((o) => o.value === String(opts[id]))) $('#' + id).value = opts[id]; });
   if ($('#optCam').checked) startCamPreview();
+  updateBubble();
 }
 function saveOptions() {
   const opts = {};
@@ -143,7 +144,27 @@ let startedAt = 0, pausedTotal = 0, pausedAt = 0, timerId = null, cancelled = fa
 
 function stopStream(s) { if (s) s.getTracks().forEach((t) => t.stop()); }
 function showSetupError(msg) { const p = $('#setupError'); p.textContent = msg; p.hidden = !msg; }
-function show(id) { ['setup', 'recording', 'review'].forEach((x) => ($('#' + x).hidden = x !== id)); }
+function show(id) {
+  ['setup', 'recording', 'review'].forEach((x) => ($('#' + x).hidden = x !== id));
+  updateBubble();
+}
+
+// ---------- fixed camera bubble on every tab (background.js moves it to whichever tab is active) ----------
+function bubbleWanted() {
+  return $('#optCam').checked && !$('#optPip').checked && $('#review').hidden;
+}
+function updateBubble() {
+  const on = bubbleWanted();
+  const state = { on, cam: $('#camSelect').value || '' };
+  try { if (hasChrome && chrome.storage.session) chrome.storage.session.set({ bubbleState: state }); } catch (e) { /* ignore */ }
+  // this recorder tab itself: show the bubble only while recording (setup already has a preview)
+  const recordingNow = !$('#recording').hidden;
+  if (on && recordingNow && typeof mlInjectBubble === 'function') {
+    const src = (hasChrome ? chrome.runtime.getURL('camera.html') : 'camera.html') + '?cam=' + encodeURIComponent(state.cam);
+    store.get(['bubblePos']).then(({ bubblePos }) => mlInjectBubble(src, bubblePos || null));
+  } else if (typeof mlRemoveBubble === 'function') mlRemoveBubble();
+}
+['optCam', 'optPip', 'camSelect'].forEach((id) => $('#' + id).addEventListener('change', updateBubble));
 
 $('#btnStart').addEventListener('click', startRecording);
 async function startRecording() {
@@ -151,7 +172,7 @@ async function startRecording() {
   const btn = $('#btnStart'); btn.disabled = true;
   try {
     // 1. camera bubble first (needs the click's user activation)
-    if ($('#optCam').checked) { if (!camStream) await startCamPreview(); await openCamBubble(); }
+    if ($('#optCam').checked) { if (!camStream) await startCamPreview(); if ($('#optPip').checked) await openCamBubble(); }
 
     // 2. screen / window / tab picker
     const h = +$('#optQuality').value;
@@ -201,7 +222,9 @@ async function startRecording() {
     chunks = []; cancelled = false;
     recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = onRecordingStopped;
+    recName = makeName(recExt);
     recorder.start(1000);
+    prepareLiveLink();
     startedAt = Date.now(); pausedTotal = 0; pausedAt = 0;
     timerId = setInterval(tick, 250); tick();
     $('#recording').classList.remove('paused');
@@ -275,10 +298,15 @@ function onRecordingStopped() {
   player.src = url;
   fixDuration(player);
   $('#fileMeta').textContent = `${fmtTime(durMs)} · ${(recBlob.size / 1048576).toFixed(1)} MB · ${recExt.toUpperCase()}`;
-  $('#title').value = '';
   $('#shareBox').hidden = true; $('#uploadBox').hidden = true; $('#reviewMsg').textContent = '';
   $('#btnUpload').disabled = false;
   show('review');
+  if ($('#optAutoUpload').checked) {
+    getSettings().then((s) => {
+      if (s.repo && s.token) doUpload();
+      else $('#reviewMsg').textContent = 'Auto-upload ke liye Settings mein GitHub repo aur token daalein. Abhi Download kar sakte hain.';
+    });
+  }
   // keep the camera preview alive for the next recording only if still toggled on
   if (!$('#optCam').checked) stopCamPreview();
 }
@@ -294,12 +322,31 @@ function fixDuration(v) {
   });
 }
 
-function fileName() {
+let recName = '';
+function makeName(ext) {
   const d = new Date(), p = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
-  const slug = ($('#title').value || 'recording').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'recording';
-  return `${stamp}_${slug}.${recExt}`;
+  const id = Math.random().toString(36).slice(2, 8);
+  return `${stamp}_${id}.${ext}`;
 }
+function fileName() { return recName || makeName(recExt); }
+
+// Link is known before the video exists: it is built from the file name chosen at start.
+async function prepareLiveLink() {
+  $('#liveLinkBox').hidden = true; $('#liveLinkHint').hidden = true;
+  if (!$('#optAutoUpload').checked) return;
+  const s = await getSettings();
+  if (!s.repo || !s.token) return;
+  const link = shareUrl(s, recName);
+  $('#liveLink').value = link;
+  $('#liveLinkBox').hidden = false;
+  const ok = await copy(link);
+  $('#liveLinkHint').textContent = ok
+    ? 'Link copy ho gaya. Client ko abhi bhej sakte hain, Stop ke baad upload hote hi video chal jayegi.'
+    : 'Ye link client ko bhej dein. Stop ke baad upload hote hi video chal jayegi.';
+  $('#liveLinkHint').hidden = false;
+}
+$('#btnCopyLive').addEventListener('click', () => copy($('#liveLink').value));
 
 $('#btnDownload').addEventListener('click', () => {
   if (!recBlob) return;
@@ -369,11 +416,15 @@ function uploadAsset(s, release, name, blob, onProgress) {
   });
 }
 
-$('#btnUpload').addEventListener('click', async () => {
+$('#btnUpload').addEventListener('click', () => doUpload());
+let uploading = false;
+async function doUpload() {
   if (!recBlob) return;
   const s = await getSettings();
   if (!s.repo || !s.token) { alert('Pehle Settings mein GitHub repo aur token daalein.'); showView('settings'); return; }
   if (recBlob.size > 2 * 1024 ** 3) { alert('GitHub par ek file 2 GB se chhoti honi chahiye. Ye video Download kar lein.'); return; }
+  if (uploading) return;
+  uploading = true;
   const btn = $('#btnUpload'); btn.disabled = true;
   $('#uploadBox').hidden = false; $('#reviewMsg').textContent = 'Uploading...';
   const prog = $('#uploadProg'), pct = $('#uploadPct');
@@ -382,20 +433,28 @@ $('#btnUpload').addEventListener('click', async () => {
     const asset = await uploadAsset(s, rel, fileName(), recBlob, (f) => { prog.value = f * 100; pct.textContent = Math.round(f * 100) + '%'; });
     const link = shareUrl(s, asset.name);
     const { videos = [] } = await store.get(['videos']);
-    videos.unshift({ id: asset.id, name: asset.name, title: $('#title').value || asset.name, size: asset.size, date: asset.created_at, share: link, download: asset.browser_download_url });
+    videos.unshift({ id: asset.id, name: asset.name, title: asset.name.replace(/_[a-z0-9]{6}\.(mp4|webm)$/, '').replace('_', ' ').replace(/-(\d\d)-(\d\d)$/, ':$1:$2'), size: asset.size, date: asset.created_at, share: link, download: asset.browser_download_url });
     await store.set({ videos });
     $('#shareUrl').value = link; $('#shareOpen').href = link; $('#shareBox').hidden = false;
     $('#uploadBox').hidden = true;
     await copy(link);
-    $('#reviewMsg').textContent = '✓ Upload ho gaya, link copy ho gaya. (GitHub Pages pehli dafa 1-2 minute le sakta hai.)';
+    $('#reviewMsg').textContent = '✓ Upload ho gaya. Link clipboard mein hai, client ko bhej dein.';
   } catch (e) {
     btn.disabled = false; $('#uploadBox').hidden = true;
-    $('#reviewMsg').textContent = '✗ ' + e.message;
+    $('#reviewMsg').textContent = '✗ ' + e.message + '\nDobara "Upload to GitHub" dabayein, ya Download kar lein.';
+  } finally {
+    uploading = false;
   }
-});
+}
 $('#btnCopy').addEventListener('click', () => copy($('#shareUrl').value));
 async function copy(text) {
-  try { await navigator.clipboard.writeText(text); } catch (e) { const i = $('#shareUrl'); i.select(); document.execCommand('copy'); }
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* page not focused: fall back */ }
+  try {
+    const t = document.createElement('textarea');
+    t.value = text; t.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(t); t.select();
+    const ok = document.execCommand('copy'); t.remove(); return ok;
+  } catch (e) { return false; }
 }
 
 // ---------- videos list ----------
@@ -465,7 +524,7 @@ $('#btnTest').addEventListener('click', async () => {
 
 // warn before closing mid-recording
 window.addEventListener('beforeunload', (e) => {
-  if (recorder && recorder.state !== 'inactive') { e.preventDefault(); e.returnValue = ''; }
+  if ((recorder && recorder.state !== 'inactive') || uploading) { e.preventDefault(); e.returnValue = ''; }
 });
 
 loadOptions();
