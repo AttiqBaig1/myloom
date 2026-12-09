@@ -39,7 +39,9 @@
   // Repo is taken from the GitHub Pages address (owner.github.io/repo), or from ?r=owner/repo.
   const q = new URLSearchParams(location.search);
   const name = q.get('v');
+  const DEFAULT_REPO = 'AttiqBaig1/myloom'; // used on a custom domain
   let repo = q.get('r');
+  if (!repo && !location.hostname.endsWith('.github.io')) repo = DEFAULT_REPO;
   if (!repo) {
     const owner = location.hostname.split('.')[0];
     const first = location.pathname.split('/').filter(Boolean)[0];

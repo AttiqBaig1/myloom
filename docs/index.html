@@ -34,9 +34,11 @@
   </div>
 </main>
 <script>
+  const DEFAULT_REPO = 'AttiqBaig1/myloom'; // used on a custom domain
   const owner = location.hostname.split('.')[0];
   const first = location.pathname.split('/').filter(Boolean)[0];
-  const repo = owner + '/' + (first && !first.endsWith('.html') ? first : owner + '.github.io');
+  const repo = !location.hostname.endsWith('.github.io') ? DEFAULT_REPO
+    : owner + '/' + (first && !first.endsWith('.html') ? first : owner + '.github.io');
   document.getElementById('zip').href = `https://github.com/${repo}/releases/download/extension-latest/myloom-extension.zip`;
 </script>
 </body>
