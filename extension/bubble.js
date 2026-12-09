@@ -1,6 +1,6 @@
-// Camera bubble that sits fixed in a corner of a page. These two functions are
-// injected into web pages by background.js and also used directly by app.html.
-// They must stay self-contained (no outside variables).
+// Camera bubble that sits fixed in a corner of a page. Used three ways:
+// injected by background.js, run as a registered content script (bubble-cs.js),
+// and called directly by app.html. Must stay self-contained.
 
 function mlInjectBubble(src, pos) {
   if (document.getElementById('__myloom_bubble')) return;
@@ -8,13 +8,16 @@ function mlInjectBubble(src, pos) {
   const host = document.createElement('div');
   host.id = '__myloom_bubble';
   host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;width:' + SIZE + 'px;height:' + SIZE + 'px;' +
-    'border-radius:50%;overflow:hidden;background:#000;border:3px solid #635bff;box-shadow:0 8px 28px rgba(0,0,0,.4);' +
+    'border-radius:50%;overflow:hidden;background:#1a1a2e;border:3px solid #635bff;box-shadow:0 8px 28px rgba(0,0,0,.4);' +
     'cursor:grab;touch-action:none;user-select:none;box-sizing:border-box;';
-  const p = pos || {};
   const clampL = (v) => Math.min(Math.max(0, v), Math.max(0, window.innerWidth - SIZE));
   const clampB = (v) => Math.min(Math.max(0, v), Math.max(0, window.innerHeight - SIZE));
-  host.style.left = clampL(p.left != null ? p.left : 24) + 'px';
-  host.style.bottom = clampB(p.bottom != null ? p.bottom : 24) + 'px';
+  const place = (p) => {
+    p = p || {};
+    host.style.left = clampL(p.left != null ? p.left : 24) + 'px';
+    host.style.bottom = clampB(p.bottom != null ? p.bottom : 24) + 'px';
+  };
+  place(pos);
 
   const frame = document.createElement('iframe');
   frame.src = src;
@@ -43,10 +46,13 @@ function mlInjectBubble(src, pos) {
   };
   host.addEventListener('pointerup', end);
   host.addEventListener('pointercancel', end);
-  window.addEventListener('resize', () => {
-    host.style.left = clampL(parseFloat(host.style.left)) + 'px';
-    host.style.bottom = clampB(parseFloat(host.style.bottom)) + 'px';
-  });
+  window.addEventListener('resize', () => place({ left: parseFloat(host.style.left), bottom: parseFloat(host.style.bottom) }));
+  // moved in another tab -> move here too, so it sits in the same spot everywhere
+  try {
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area === 'local' && ch.bubblePos && !drag && document.getElementById('__myloom_bubble') === host) place(ch.bubblePos.newValue);
+    });
+  } catch (err) { /* ignore */ }
   (document.body || document.documentElement).appendChild(host);
 }
 

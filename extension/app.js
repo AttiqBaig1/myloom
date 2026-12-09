@@ -96,7 +96,7 @@ async function openDevice(kind, id, extra) {
 }
 
 // ---------- saved options ----------
-const OPT_IDS = ['optMic', 'optCam', 'optSys', 'optCountdown', 'optAutoUpload', 'optPip'];
+const OPT_IDS = ['optMic', 'optCam', 'optSys', 'optCountdown', 'optAutoUpload'];
 const VAL_IDS = ['optQuality', 'optFormat'];
 async function loadOptions() {
   const { opts = {} } = await store.get(['opts']);
@@ -198,30 +198,30 @@ function openPermissionSettings() {
 $('#btnPerm').addEventListener('click', openPermissionSettings);
 $('#btnPermSetup').addEventListener('click', openPermissionSettings);
 
-// ---------- camera bubble (picture-in-picture, floats over every app so it is captured with the screen) ----------
+// ---------- floating camera window (Document Picture-in-Picture) ----------
+// Used when the whole screen is recorded: an always-on-top window that never
+// reloads or moves when you switch tabs or apps, and is captured with the screen.
 let pipWin = null;
 async function openCamBubble() {
-  if (!camStream) return;
-  const vid = $('#camPreview');
-  if (window.documentPictureInPicture) {
-    try {
-      pipWin = await documentPictureInPicture.requestWindow({ width: 260, height: 260 });
-      const d = pipWin.document;
-      d.body.style.cssText = 'margin:0;background:#000;overflow:hidden';
-      const v = d.createElement('video');
-      v.autoplay = true; v.muted = true; v.playsInline = true; v.srcObject = camStream;
-      v.style.cssText = 'width:100vw;height:100vh;object-fit:cover;transform:scaleX(-1)';
-      d.body.appendChild(v);
-      pipWin.addEventListener('pagehide', () => { pipWin = null; });
-      return;
-    } catch (e) { console.warn('Document PiP failed, falling back', e); }
-  }
-  try { await vid.play(); await vid.requestPictureInPicture(); } catch (e) { console.warn('PiP failed', e); }
+  if (!camStream || !window.documentPictureInPicture || pipWin) return false;
+  try {
+    pipWin = await documentPictureInPicture.requestWindow({ width: 240, height: 240 });
+    const d = pipWin.document;
+    d.title = 'MyLoom camera';
+    d.body.style.cssText = 'margin:0;background:#0f1020;overflow:hidden';
+    const v = d.createElement('video');
+    v.autoplay = true; v.muted = true; v.playsInline = true; v.srcObject = camStream;
+    v.style.cssText = 'width:100vw;height:100vh;object-fit:cover;transform:scaleX(-1);display:block';
+    d.body.appendChild(v);
+    const w = pipWin;
+    w.addEventListener('pagehide', () => { if (pipWin === w) { pipWin = null; updateBubble(); } });
+    return true;
+  } catch (e) { console.warn('Floating camera window failed', e); pipWin = null; return false; }
 }
 function closeCamBubble() {
-  try { if (pipWin) pipWin.close(); } catch (e) { /* ignore */ }
-  pipWin = null;
-  if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+  const w = pipWin; pipWin = null;
+  try { if (w) w.close(); } catch (e) { /* ignore */ }
+  updateBubble();
 }
 
 // ---------- recording ----------
@@ -238,7 +238,7 @@ function show(id) {
 
 // ---------- fixed camera bubble on every tab (background.js moves it to whichever tab is active) ----------
 function bubbleWanted() {
-  return $('#optCam').checked && !$('#optPip').checked && $('#review').hidden;
+  return $('#optCam').checked && !pipWin && $('#review').hidden;
 }
 function updateBubble() {
   const on = bubbleWanted();
@@ -251,7 +251,7 @@ function updateBubble() {
     store.get(['bubblePos']).then(({ bubblePos }) => mlInjectBubble(src, bubblePos || null));
   } else if (typeof mlRemoveBubble === 'function') mlRemoveBubble();
 }
-['optCam', 'optPip'].forEach((id) => $('#' + id).addEventListener('change', updateBubble));
+$('#optCam').addEventListener('change', updateBubble);
 
 $('#btnStart').addEventListener('click', startRecording);
 async function startRecording() {
@@ -259,7 +259,8 @@ async function startRecording() {
   const btn = $('#btnStart'); btn.disabled = true;
   try {
     // 1. camera bubble first (needs the click's user activation)
-    if ($('#optCam').checked) { if (!camStream) await startCamPreview(); if ($('#optPip').checked) await openCamBubble(); }
+    // open the floating camera window now (Chrome only allows it right after a click); dropped below if not needed
+    if ($('#optCam').checked) { if (!camStream) await startCamPreview(); if (await openCamBubble()) updateBubble(); }
 
     // 2. screen / window / tab picker
     const h = +$('#optQuality').value;
@@ -272,6 +273,12 @@ async function startRecording() {
       surfaceSwitching: 'include',
       monitorTypeSurfaces: 'include',
     });
+
+    // whole screen -> keep the floating window (static over everything).
+    // a tab or a window -> the floating window would not be in the video, so use the in-page bubble.
+    const surface = (displayStream.getVideoTracks()[0].getSettings() || {}).displaySurface;
+    if (pipWin && surface !== 'monitor') closeCamBubble();
+    updateBubble();
 
     // 3. microphone
     if ($('#optMic').checked) {
