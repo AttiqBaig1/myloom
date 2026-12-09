@@ -390,8 +390,9 @@ function onRecordingStopped() {
       else $('#reviewMsg').textContent = 'Auto-upload ke liye Settings mein GitHub repo aur token daalein. Abhi Download kar sakte hain.';
     });
   }
-  // keep the camera preview alive for the next recording only if still toggled on
-  if (!$('#optCam').checked) stopCamPreview();
+  // recording is over: switch the camera fully off (light goes off). It comes back on "New recording".
+  stopCamPreview();
+  stopStream(testStream); testStream = null;
 }
 
 // MediaRecorder files have no duration header; this trick makes the seek bar work.
