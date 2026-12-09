@@ -1,0 +1,30 @@
+name: Package extension
+
+# Every push that changes the extension builds a fresh zip and puts it on the
+# "extension-latest" release, so the download button on the site is always current.
+on:
+  push:
+    branches: [main]
+    paths: ['extension/**', '.github/workflows/package-extension.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build zip
+        run: zip -r myloom-extension.zip extension
+      - name: Publish to extension-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view extension-latest >/dev/null 2>&1; then
+            gh release create extension-latest --title "MyLoom extension (latest)" \
+              --notes "Download myloom-extension.zip, unzip, then chrome://extensions → Developer mode → Load unpacked → choose the extension folder." \
+              --latest=false
+          fi
+          gh release upload extension-latest myloom-extension.zip --clobber

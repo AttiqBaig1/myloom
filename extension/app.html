@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>MyLoom Recorder</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icons/icon48.png" alt=""><span>MyLoom</span></div>
+    <nav>
+      <button class="tab active" data-view="record">Record</button>
+      <button class="tab" data-view="videos">My videos</button>
+      <button class="tab" data-view="settings">Settings</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ RECORD ============ -->
+    <section id="view-record" class="view active">
+      <div id="setup" class="card">
+        <h1>New recording</h1>
+        <p class="muted">Start dabane par Chrome poochega: poori screen, koi window, ya koi tab. Koi time limit nahi.</p>
+
+        <div class="grid">
+          <label class="toggle"><input type="checkbox" id="optMic" checked><span>Microphone</span></label>
+          <select id="micSelect" title="Microphone"></select>
+
+          <label class="toggle"><input type="checkbox" id="optCam"><span>Camera bubble</span></label>
+          <select id="camSelect" title="Camera"></select>
+
+          <label class="toggle"><input type="checkbox" id="optSys" checked><span>Tab / system audio</span></label>
+          <span class="hint">Picker mein "Share audio" bhi tick karein</span>
+
+          <label for="optQuality">Quality</label>
+          <select id="optQuality">
+            <option value="720">720p (chhoti file)</option>
+            <option value="1080" selected>1080p</option>
+            <option value="1440">1440p</option>
+          </select>
+
+          <label for="optFormat">Format</label>
+          <select id="optFormat"></select>
+
+          <label class="toggle"><input type="checkbox" id="optCountdown" checked><span>3-second countdown</span></label>
+          <span></span>
+        </div>
+
+        <div id="camPreviewWrap" hidden>
+          <video id="camPreview" autoplay muted playsinline></video>
+          <p class="hint">Recording start hote hi camera ek floating bubble (picture-in-picture) mein aa jayega jo screen ke saath record hoga. Usay kahin bhi drag kar sakte hain.</p>
+        </div>
+
+        <button id="btnStart" class="primary big">● Start recording</button>
+        <p id="setupError" class="error" hidden></p>
+      </div>
+
+      <div id="recording" class="card center" hidden>
+        <div class="rec-dot"></div>
+        <div id="timer" class="timer">00:00</div>
+        <p class="muted" id="recStatus">Recording... ye tab band na karein.</p>
+        <div class="row">
+          <button id="btnPause">❚❚ Pause</button>
+          <button id="btnStop" class="primary">■ Stop</button>
+          <button id="btnCancel" class="danger">✕ Discard</button>
+        </div>
+      </div>
+
+      <div id="review" class="card" hidden>
+        <h1>Your recording</h1>
+        <video id="player" controls playsinline></video>
+        <div class="meta" id="fileMeta"></div>
+        <label for="title">Title</label>
+        <input id="title" type="text" placeholder="e.g. Bug report - login page">
+        <div class="row">
+          <button id="btnDownload">⬇ Download</button>
+          <button id="btnUpload" class="primary">⬆ Upload to GitHub &amp; copy link</button>
+          <button id="btnNew">+ New recording</button>
+        </div>
+        <div id="uploadBox" hidden>
+          <progress id="uploadProg" max="100" value="0"></progress>
+          <span id="uploadPct">0%</span>
+        </div>
+        <div id="shareBox" class="share" hidden>
+          <input id="shareUrl" readonly>
+          <button id="btnCopy">Copy</button>
+          <a id="shareOpen" target="_blank" rel="noopener">Open</a>
+        </div>
+        <p id="reviewMsg" class="muted"></p>
+      </div>
+    </section>
+
+    <!-- ============ VIDEOS ============ -->
+    <section id="view-videos" class="view">
+      <div class="card">
+        <div class="row between">
+          <h1>My videos</h1>
+          <button id="btnRefresh">↻ Refresh from GitHub</button>
+        </div>
+        <p class="muted">Ye woh videos hain jo GitHub par upload hui hain (repo ki "videos" release mein).</p>
+        <div id="videoList" class="list"></div>
+      </div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section id="view-settings" class="view">
+      <div class="card">
+        <h1>GitHub settings</h1>
+        <p class="muted">Sirf ek baar set karna hai. Token sirf is browser mein save hota hai (chrome.storage), kahin aur nahi jata.</p>
+        <label for="setRepo">Repository (owner/repo)</label>
+        <input id="setRepo" type="text" placeholder="AttiqBaig1/myloom">
+        <label for="setToken">Fine-grained token (Contents: Read and write)</label>
+        <input id="setToken" type="password" placeholder="github_pat_...">
+        <label for="setPages">Share page URL (GitHub Pages) - khali chhorein to automatic</label>
+        <input id="setPages" type="text" placeholder="https://attiqbaig1.github.io/myloom">
+        <div class="row">
+          <button id="btnSave" class="primary">Save</button>
+          <button id="btnTest">Test connection</button>
+        </div>
+        <p id="settingsMsg" class="muted"></p>
+        <details>
+          <summary>Token kaise banayein?</summary>
+          <ol>
+            <li>github.com → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token.</li>
+            <li>Repository access: <b>Only select repositories</b> → apni myloom repo chunein.</li>
+            <li>Permissions → Repository permissions → <b>Contents: Read and write</b>.</li>
+            <li>Generate karein, token copy karke yahan paste karein.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div id="countdown" hidden><span>3</span></div>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyLoom - free screen recorder</title>
+<style>
+  :root{--bg:#0f1020;--card:#181a2e;--line:#2a2d48;--text:#eceefe;--muted:#9a9fc4;--brand:#635bff}
+  body{margin:0;font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  main{max-width:760px;margin:60px auto;padding:0 20px}
+  h1{font-size:40px;margin:0 0 8px}
+  .muted{color:var(--muted)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin-top:24px}
+  a{color:#a7a2ff}
+  a.btn{display:inline-block;background:var(--brand);color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600;margin-top:10px}
+  code{background:#0c0d1b;padding:2px 6px;border-radius:5px}
+</style>
+</head>
+<body>
+<main>
+  <h1>● MyLoom</h1>
+  <p class="muted">Apna screen recorder. Screen + camera + mic, koi time limit nahi, videos aap ki apni GitHub repo mein.</p>
+  <a class="btn" id="zip" href="#">⬇ Download extension (.zip)</a>
+
+  <div class="card">
+    <h2>Install (2 minute)</h2>
+    <ol>
+      <li>Upar wala zip download karke unzip karein.</li>
+      <li>Chrome mein <code>chrome://extensions</code> kholein, upar right se <b>Developer mode</b> on karein.</li>
+      <li><b>Load unpacked</b> dabayein aur unzip kiya hua <code>extension</code> folder chunein.</li>
+      <li>Puzzle icon se MyLoom ko pin kar lein. Shortcut: <b>Alt+Shift+R</b>.</li>
+      <li>Pehli dafa <b>Settings</b> tab mein repo aur GitHub token daalein (sirf upload/share ke liye; download bina token ke bhi chalta hai).</li>
+    </ol>
+  </div>
+</main>
+<script>
+  const owner = location.hostname.split('.')[0];
+  const first = location.pathname.split('/').filter(Boolean)[0];
+  const repo = owner + '/' + (first && !first.endsWith('.html') ? first : owner + '.github.io');
+  document.getElementById('zip').href = `https://github.com/${repo}/releases/download/extension-latest/myloom-extension.zip`;
+</script>
+</body>
+</html>
