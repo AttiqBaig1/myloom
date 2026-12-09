@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MyLoom - Screen Recorder",
   "short_name": "MyLoom",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Free screen + camera + mic recorder. Unlimited length. Download or upload to your own GitHub and share a link.",
   "icons": {
     "16": "icons/icon16.png",

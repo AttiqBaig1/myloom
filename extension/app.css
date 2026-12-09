@@ -51,3 +51,7 @@ progress{width:80%;height:12px;vertical-align:middle;accent-color:var(--brand)}
 .item button{padding:6px 12px;font-size:13px}
 details{margin-top:18px;color:var(--muted)}
 details b{color:var(--text)}
+#devPreview{width:220px;height:220px;object-fit:cover;border-radius:50%;background:#000;border:3px solid var(--brand);transform:scaleX(-1);display:block;margin:6px 0}
+#devPreview[hidden]{display:none}
+#btnPermSetup{margin-top:8px}
+.share input{color:var(--text);background:#0c0d1b}

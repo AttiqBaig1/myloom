@@ -25,6 +25,8 @@ function showView(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + name));
   if (name === 'videos') renderVideos();
+  if (name === 'settings') fillDevices();
+  else { stopStream(testStream); testStream = null; }
 }
 
 // ---------- format ----------
@@ -43,33 +45,65 @@ FORMATS.forEach((f, i) => {
 });
 
 // ---------- devices ----------
+let savedDev = { cam: '', mic: '' };
 async function fillDevices() {
   let devs = [];
   try { devs = await navigator.mediaDevices.enumerateDevices(); } catch (e) { /* ignore */ }
-  const fill = (sel, kind, fallback) => {
-    const prev = sel.value;
+  const fill = (sel, kind, fallback, want) => {
+    const prev = sel.value || want;
     sel.innerHTML = '';
-    const list = devs.filter((d) => d.kind === kind);
-    if (!list.length || !list[0].label) {
-      const o = document.createElement('option'); o.value = ''; o.textContent = fallback; sel.appendChild(o);
-      return;
-    }
-    list.forEach((d) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label; sel.appendChild(o); });
+    const def = document.createElement('option'); def.value = ''; def.textContent = fallback; sel.appendChild(def);
+    devs.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications').forEach((d, i) => {
+      const o = document.createElement('option'); o.value = d.deviceId;
+      o.textContent = d.label || (kind === 'videoinput' ? 'Camera ' : 'Microphone ') + (i + 1);
+      sel.appendChild(o);
+    });
     if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
   };
-  fill($('#micSelect'), 'audioinput', 'Default microphone');
-  fill($('#camSelect'), 'videoinput', 'Default camera');
+  fill($('#camSelect'), 'videoinput', 'Default camera', savedDev.cam);
+  fill($('#setCam'), 'videoinput', 'Default camera', savedDev.cam);
+  fill($('#micSelect'), 'audioinput', 'Default microphone', savedDev.mic);
+  fill($('#setMic'), 'audioinput', 'Default microphone', savedDev.mic);
+  const nCam = devs.filter((d) => d.kind === 'videoinput').length;
+  const labelled = devs.some((d) => d.label);
+  const st = $('#devStatus');
+  if (st) st.textContent = !labelled
+    ? 'Camera/mic ke naam dekhne ke liye pehle "Allow camera & mic" dabayein.'
+    : `${nCam} camera mile. Jo chahiye woh chunein, wahi har recording mein use hoga.`;
 }
 navigator.mediaDevices?.addEventListener?.('devicechange', fillDevices);
 
+// Plain-language reason + fix for every camera/mic error
+function mediaErrorText(e, what) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError')
+    return `${what} ki permission band hai.\nNeeche "Permission settings kholein" dabayein → Camera aur Microphone ko "Allow" karein → ye tab reload karein.\nAgar wahan Allow hai to Windows Settings → Privacy & security → Camera/Microphone → "Let desktop apps access" ON karein.`;
+  if (n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError')
+    return `${what} koi doosri app use kar rahi hai (Zoom, Teams, WhatsApp, Camera app...). Woh band karein phir dobara try karein.\nYa Windows Settings → Privacy & security → Camera → "Let desktop apps access your camera" ON karein.`;
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError')
+    return `Koi ${what} nahi mila. Device laga hai to Settings → Camera & Mic mein "Refresh devices" dabayein.`;
+  return `${what} nahi khul saka: ${e && e.message ? e.message : e}`;
+}
+
+// Open a device; if the chosen one is gone, fall back to the default one.
+async function openDevice(kind, id, extra) {
+  const base = kind === 'video' ? { width: { ideal: 640 }, height: { ideal: 640 } } : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  const c = (dev) => (kind === 'video' ? { video: { ...base, ...(dev ? { deviceId: { exact: dev } } : {}) }, audio: false } : { audio: { ...base, ...(dev ? { deviceId: { exact: dev } } : {}) }, video: false });
+  try { return await navigator.mediaDevices.getUserMedia(c(id)); } catch (e) {
+    if (id && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError' || e.name === 'NotReadableError')) return navigator.mediaDevices.getUserMedia(c(''));
+    throw e;
+  }
+}
+
 // ---------- saved options ----------
 const OPT_IDS = ['optMic', 'optCam', 'optSys', 'optCountdown', 'optAutoUpload', 'optPip'];
-const VAL_IDS = ['optQuality', 'optFormat', 'micSelect', 'camSelect'];
+const VAL_IDS = ['optQuality', 'optFormat'];
 async function loadOptions() {
   const { opts = {} } = await store.get(['opts']);
+  savedDev = { cam: opts.camSelect || '', mic: opts.micSelect || '' };
   OPT_IDS.forEach((id) => { if (id in opts) $('#' + id).checked = opts[id]; });
-  await fillDevices();
   VAL_IDS.forEach((id) => { if (opts[id] != null && [...$('#' + id).options].some((o) => o.value === String(opts[id]))) $('#' + id).value = opts[id]; });
+  await fillDevices();
   if ($('#optCam').checked) startCamPreview();
   updateBubble();
 }
@@ -77,26 +111,37 @@ function saveOptions() {
   const opts = {};
   OPT_IDS.forEach((id) => (opts[id] = $('#' + id).checked));
   VAL_IDS.forEach((id) => (opts[id] = $('#' + id).value));
+  opts.camSelect = savedDev.cam; opts.micSelect = savedDev.mic;
   store.set({ opts });
 }
 [...OPT_IDS, ...VAL_IDS].forEach((id) => $('#' + id).addEventListener('change', saveOptions));
+
+// camera / mic pickers exist twice (Record tab + Settings tab): keep them in step
+function pickDevice(kind, value) {
+  if (kind === 'cam') { savedDev.cam = value; $('#camSelect').value = value; $('#setCam').value = value; }
+  else { savedDev.mic = value; $('#micSelect').value = value; $('#setMic').value = value; }
+  saveOptions();
+}
+$('#camSelect').addEventListener('change', (e) => { pickDevice('cam', e.target.value); if ($('#optCam').checked) startCamPreview(); updateBubble(); });
+$('#setCam').addEventListener('change', (e) => { pickDevice('cam', e.target.value); testCamera(); if ($('#optCam').checked) startCamPreview(); updateBubble(); });
+$('#micSelect').addEventListener('change', (e) => pickDevice('mic', e.target.value));
+$('#setMic').addEventListener('change', (e) => pickDevice('mic', e.target.value));
 
 // ---------- camera preview ----------
 let camStream = null;
 async function startCamPreview() {
   stopStream(camStream); camStream = null;
+  showSetupError('');
   try {
-    const id = $('#camSelect').value;
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 640 }, ...(id ? { deviceId: { exact: id } } : {}) },
-      audio: false,
-    });
+    camStream = await openDevice('video', savedDev.cam);
     $('#camPreview').srcObject = camStream;
     $('#camPreviewWrap').hidden = false;
-    fillDevices();
+    await fillDevices();
+    updateBubble();
   } catch (e) {
-    $('#optCam').checked = false; saveOptions();
-    showSetupError('Camera nahi khul saka: ' + e.message + '\nChrome address bar mein camera permission allow karein.');
+    $('#optCam').checked = false; saveOptions(); updateBubble();
+    $('#camPreviewWrap').hidden = true;
+    showSetupError(mediaErrorText(e, 'Camera'), true);
   }
 }
 function stopCamPreview() {
@@ -105,11 +150,53 @@ function stopCamPreview() {
   $('#camPreviewWrap').hidden = true;
 }
 $('#optCam').addEventListener('change', () => ($('#optCam').checked ? startCamPreview() : stopCamPreview()));
-$('#camSelect').addEventListener('change', () => { if ($('#optCam').checked) startCamPreview(); });
 $('#optMic').addEventListener('change', async () => {
   if (!$('#optMic').checked) return;
-  try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); stopStream(s); fillDevices(); } catch (e) { /* asked again on start */ }
+  try { const s = await openDevice('audio', savedDev.mic); stopStream(s); fillDevices(); } catch (e) { showSetupError(mediaErrorText(e, 'Microphone'), true); }
 });
+
+// ---------- Settings > Camera & Mic ----------
+let testStream = null;
+async function testCamera() {
+  stopStream(testStream); testStream = null;
+  const msg = $('#devMsg'); msg.textContent = 'Camera khol raha hoon...';
+  try {
+    testStream = await openDevice('video', savedDev.cam);
+    $('#devPreview').srcObject = testStream; $('#devPreview').hidden = false;
+    msg.textContent = '✓ Camera chal raha hai: ' + (testStream.getVideoTracks()[0].label || 'Default camera');
+    $('#btnPerm').hidden = true;
+  } catch (e) {
+    $('#devPreview').hidden = true;
+    msg.textContent = '✗ ' + mediaErrorText(e, 'Camera');
+    $('#btnPerm').hidden = false;
+  }
+  await fillDevices();
+}
+$('#btnAllow').addEventListener('click', async () => {
+  const msg = $('#devMsg'); msg.textContent = 'Chrome permission maang raha hai, "Allow" dabayein...';
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    stopStream(s);
+    await fillDevices();
+    testCamera();
+  } catch (e) {
+    // maybe only one of them is blocked: try each alone for a precise message
+    let vErr = null, aErr = null;
+    try { stopStream(await navigator.mediaDevices.getUserMedia({ video: true })); } catch (x) { vErr = x; }
+    try { stopStream(await navigator.mediaDevices.getUserMedia({ audio: true })); } catch (x) { aErr = x; }
+    await fillDevices();
+    msg.textContent = [vErr && '✗ ' + mediaErrorText(vErr, 'Camera'), aErr && '✗ ' + mediaErrorText(aErr, 'Microphone')].filter(Boolean).join('\n\n') || '✓ Allowed';
+    $('#btnPerm').hidden = !(vErr || aErr);
+    if (!vErr) testCamera();
+  }
+});
+$('#btnRefreshDev').addEventListener('click', () => { fillDevices(); testCamera(); });
+function openPermissionSettings() {
+  const url = 'chrome://settings/content/siteDetails?site=' + encodeURIComponent(location.origin);
+  if (hasChrome && chrome.tabs) chrome.tabs.create({ url }); else window.open(url);
+}
+$('#btnPerm').addEventListener('click', openPermissionSettings);
+$('#btnPermSetup').addEventListener('click', openPermissionSettings);
 
 // ---------- camera bubble (picture-in-picture, floats over every app so it is captured with the screen) ----------
 let pipWin = null;
@@ -143,7 +230,7 @@ let recBlob = null, recExt = 'webm', recMime = '';
 let startedAt = 0, pausedTotal = 0, pausedAt = 0, timerId = null, cancelled = false;
 
 function stopStream(s) { if (s) s.getTracks().forEach((t) => t.stop()); }
-function showSetupError(msg) { const p = $('#setupError'); p.textContent = msg; p.hidden = !msg; }
+function showSetupError(msg, perm) { const p = $('#setupError'); p.textContent = msg; p.hidden = !msg; $('#btnPermSetup').hidden = !(msg && perm); }
 function show(id) {
   ['setup', 'recording', 'review'].forEach((x) => ($('#' + x).hidden = x !== id));
   updateBubble();
@@ -155,7 +242,7 @@ function bubbleWanted() {
 }
 function updateBubble() {
   const on = bubbleWanted();
-  const state = { on, cam: $('#camSelect').value || '' };
+  const state = { on, cam: savedDev.cam || '' };
   try { if (hasChrome && chrome.storage.session) chrome.storage.session.set({ bubbleState: state }); } catch (e) { /* ignore */ }
   // this recorder tab itself: show the bubble only while recording (setup already has a preview)
   const recordingNow = !$('#recording').hidden;
@@ -164,7 +251,7 @@ function updateBubble() {
     store.get(['bubblePos']).then(({ bubblePos }) => mlInjectBubble(src, bubblePos || null));
   } else if (typeof mlRemoveBubble === 'function') mlRemoveBubble();
 }
-['optCam', 'optPip', 'camSelect'].forEach((id) => $('#' + id).addEventListener('change', updateBubble));
+['optCam', 'optPip'].forEach((id) => $('#' + id).addEventListener('change', updateBubble));
 
 $('#btnStart').addEventListener('click', startRecording);
 async function startRecording() {
@@ -188,12 +275,8 @@ async function startRecording() {
 
     // 3. microphone
     if ($('#optMic').checked) {
-      const id = $('#micSelect').value;
-      try {
-        micStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(id ? { deviceId: { exact: id } } : {}) },
-        });
-      } catch (e) { alert('Microphone nahi mila (' + e.message + '). Recording bina mic ke hogi.'); }
+      try { micStream = await openDevice('audio', savedDev.mic); }
+      catch (e) { alert(mediaErrorText(e, 'Microphone') + '\n\nRecording bina mic ke hogi.'); }
     }
 
     // 4. mix audio

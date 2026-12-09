@@ -56,11 +56,12 @@
 
         <div id="camPreviewWrap" hidden>
           <video id="camPreview" autoplay muted playsinline></video>
-          <p class="hint">Camera bubble ab jis bhi tab par aap jayenge wahan neeche right corner mein fixed rahega aur screen ke saath record hoga. Drag karke jagah badal sakte hain, nayi jagah yaad rahegi.</p>
+          <p class="hint">Camera bubble ab jis bhi tab par aap jayenge wahan neeche left corner mein fixed rahega aur screen ke saath record hoga. Drag karke jagah badal sakte hain, nayi jagah yaad rahegi.</p>
         </div>
 
         <button id="btnStart" class="primary big">● Start recording</button>
         <p id="setupError" class="error" hidden></p>
+        <button id="btnPermSetup" hidden>🔒 Permission settings kholein</button>
       </div>
 
       <div id="recording" class="card center" hidden>
@@ -68,7 +69,7 @@
         <div id="timer" class="timer">00:00</div>
         <p class="muted" id="recStatus">Recording... ye tab band na karein.</p>
         <div id="liveLinkBox" class="share" hidden>
-          <input id="liveLink" readonly>
+          <input id="liveLink" type="text" readonly>
           <button id="btnCopyLive">Copy</button>
         </div>
         <p class="hint" id="liveLinkHint" hidden>Link copy ho gaya. Client ko abhi bhej sakte hain, Stop ke baad video upload hote hi chal jayegi.</p>
@@ -93,7 +94,7 @@
           <span id="uploadPct">0%</span>
         </div>
         <div id="shareBox" class="share" hidden>
-          <input id="shareUrl" readonly>
+          <input id="shareUrl" type="text" readonly>
           <button id="btnCopy">Copy</button>
           <a id="shareOpen" target="_blank" rel="noopener">Open</a>
         </div>
@@ -115,6 +116,23 @@
 
     <!-- ============ SETTINGS ============ -->
     <section id="view-settings" class="view">
+      <div class="card">
+        <h1>Camera &amp; Mic</h1>
+        <p class="muted" id="devStatus"></p>
+        <div class="grid">
+          <label for="setCam">Camera</label>
+          <select id="setCam"></select>
+          <label for="setMic">Microphone</label>
+          <select id="setMic"></select>
+        </div>
+        <video id="devPreview" autoplay muted playsinline hidden></video>
+        <div class="row">
+          <button id="btnAllow" class="primary">Allow camera &amp; mic</button>
+          <button id="btnRefreshDev">↻ Refresh devices / test camera</button>
+          <button id="btnPerm" hidden>🔒 Permission settings kholein</button>
+        </div>
+        <p id="devMsg" class="muted" style="white-space:pre-wrap"></p>
+      </div>
       <div class="card">
         <h1>GitHub settings</h1>
         <p class="muted">Sirf ek baar set karna hai. Token sirf is browser mein save hota hai (chrome.storage), kahin aur nahi jata.</p>

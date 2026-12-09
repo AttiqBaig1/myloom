@@ -11,9 +11,9 @@ function mlInjectBubble(src, pos) {
     'border-radius:50%;overflow:hidden;background:#000;border:3px solid #635bff;box-shadow:0 8px 28px rgba(0,0,0,.4);' +
     'cursor:grab;touch-action:none;user-select:none;box-sizing:border-box;';
   const p = pos || {};
-  const clampR = (v) => Math.min(Math.max(0, v), Math.max(0, window.innerWidth - SIZE));
+  const clampL = (v) => Math.min(Math.max(0, v), Math.max(0, window.innerWidth - SIZE));
   const clampB = (v) => Math.min(Math.max(0, v), Math.max(0, window.innerHeight - SIZE));
-  host.style.right = clampR(p.right != null ? p.right : 24) + 'px';
+  host.style.left = clampL(p.left != null ? p.left : 24) + 'px';
   host.style.bottom = clampB(p.bottom != null ? p.bottom : 24) + 'px';
 
   const frame = document.createElement('iframe');
@@ -25,26 +25,26 @@ function mlInjectBubble(src, pos) {
 
   let drag = null;
   host.addEventListener('pointerdown', (e) => {
-    drag = { x: e.clientX, y: e.clientY, r: parseFloat(host.style.right), b: parseFloat(host.style.bottom) };
+    drag = { x: e.clientX, y: e.clientY, l: parseFloat(host.style.left), b: parseFloat(host.style.bottom) };
     host.setPointerCapture(e.pointerId);
     host.style.cursor = 'grabbing';
     e.preventDefault();
   });
   host.addEventListener('pointermove', (e) => {
     if (!drag) return;
-    host.style.right = clampR(drag.r - (e.clientX - drag.x)) + 'px';
+    host.style.left = clampL(drag.l + (e.clientX - drag.x)) + 'px';
     host.style.bottom = clampB(drag.b - (e.clientY - drag.y)) + 'px';
   });
   const end = () => {
     if (!drag) return;
     drag = null;
     host.style.cursor = 'grab';
-    try { chrome.storage.local.set({ bubblePos: { right: parseFloat(host.style.right), bottom: parseFloat(host.style.bottom) } }); } catch (err) { /* ignore */ }
+    try { chrome.storage.local.set({ bubblePos: { left: parseFloat(host.style.left), bottom: parseFloat(host.style.bottom) } }); } catch (err) { /* ignore */ }
   };
   host.addEventListener('pointerup', end);
   host.addEventListener('pointercancel', end);
   window.addEventListener('resize', () => {
-    host.style.right = clampR(parseFloat(host.style.right)) + 'px';
+    host.style.left = clampL(parseFloat(host.style.left)) + 'px';
     host.style.bottom = clampB(parseFloat(host.style.bottom)) + 'px';
   });
   (document.body || document.documentElement).appendChild(host);
