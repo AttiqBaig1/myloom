@@ -336,7 +336,7 @@ function countdown(n) {
     box.hidden = false; span.textContent = n;
     const id = setInterval(() => {
       n -= 1;
-      if (n <= 0) { clearInterval(id); box.hidden = true; resolve(); } else span.textContent = n;
+      if (n <= 0) { clearInterval(id); box.hidden = true; setTimeout(resolve, 250); } else span.textContent = n; // let the screen repaint so the countdown is not in the video
     }, 1000);
   });
 }
