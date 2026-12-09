@@ -52,9 +52,27 @@
 
         </div>
 
+        <div class="grid" id="camOpts">
+          <label for="optCamCorner">Camera video mein kahan</label>
+          <select id="optCamCorner">
+            <option value="bottom-left" selected>Neeche left</option>
+            <option value="bottom-right">Neeche right</option>
+            <option value="top-left">Upar left</option>
+            <option value="top-right">Upar right</option>
+          </select>
+          <label for="optCamSize">Bubble size</label>
+          <select id="optCamSize">
+            <option value="0.18">Chhota</option>
+            <option value="0.24" selected>Medium</option>
+            <option value="0.32">Bara</option>
+          </select>
+          <label class="toggle"><input type="checkbox" id="optSelfView" checked><span>Apna camera screen par dekhein</span></label>
+          <span class="hint">Chhoti floating window sirf aap ke liye (video mein nahi aati)</span>
+        </div>
+
         <div id="camPreviewWrap" hidden>
           <video id="camPreview" autoplay muted playsinline></video>
-          <p class="hint">Poori screen record karein to camera ek floating window mein hoga jo har tab aur har app ke upar ek hi jagah tiki rehti hai. Tab ya window record karein to har tab mein neeche left gol bubble hoga (drag karke jagah badlein, sab tabs mein wahi jagah).</p>
+          <p class="hint">Camera ka gol bubble seedha video ke andar banta hai, chune hue kone mein. Aap koi bhi tab ya app kholein, video mein bubble wahin static rahega.</p>
         </div>
 
         <button id="btnStart" class="primary big">● Start recording</button>

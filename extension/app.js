@@ -96,8 +96,8 @@ async function openDevice(kind, id, extra) {
 }
 
 // ---------- saved options ----------
-const OPT_IDS = ['optMic', 'optCam', 'optSys', 'optCountdown', 'optAutoUpload'];
-const VAL_IDS = ['optQuality', 'optFormat'];
+const OPT_IDS = ['optMic', 'optCam', 'optSys', 'optCountdown', 'optAutoUpload', 'optSelfView'];
+const VAL_IDS = ['optQuality', 'optFormat', 'optCamCorner', 'optCamSize'];
 async function loadOptions() {
   const { opts = {} } = await store.get(['opts']);
   savedDev = { cam: opts.camSelect || '', mic: opts.micSelect || '' };
@@ -129,22 +129,28 @@ $('#setMic').addEventListener('change', (e) => pickDevice('mic', e.target.value)
 
 // ---------- camera preview ----------
 let camStream = null;
+let camGen = 0; // every start/stop bumps this; a slow start that was overtaken closes its own stream
 async function startCamPreview() {
+  const my = ++camGen;
   stopStream(camStream); camStream = null;
   showSetupError('');
   try {
-    camStream = await openDevice('video', savedDev.cam);
+    const st = await openDevice('video', savedDev.cam);
+    if (my !== camGen) { stopStream(st); return; }
+    camStream = st;
     $('#camPreview').srcObject = camStream;
     $('#camPreviewWrap').hidden = false;
     await fillDevices();
     updateBubble();
   } catch (e) {
+    if (my !== camGen) return;
     $('#optCam').checked = false; saveOptions(); updateBubble();
     $('#camPreviewWrap').hidden = true;
     showSetupError(mediaErrorText(e, 'Camera'), true);
   }
 }
 function stopCamPreview() {
+  camGen++;
   stopStream(camStream); camStream = null;
   $('#camPreview').srcObject = null;
   $('#camPreviewWrap').hidden = true;
@@ -156,12 +162,15 @@ $('#optMic').addEventListener('change', async () => {
 });
 
 // ---------- Settings > Camera & Mic ----------
-let testStream = null;
+let testStream = null, testGen = 0;
 async function testCamera() {
+  const my = ++testGen;
   stopStream(testStream); testStream = null;
   const msg = $('#devMsg'); msg.textContent = 'Camera khol raha hoon...';
   try {
-    testStream = await openDevice('video', savedDev.cam);
+    const st = await openDevice('video', savedDev.cam);
+    if (my !== testGen || !$('#view-settings').classList.contains('active')) { stopStream(st); return; }
+    testStream = st;
     $('#devPreview').srcObject = testStream; $('#devPreview').hidden = false;
     msg.textContent = '✓ Camera chal raha hai: ' + (testStream.getVideoTracks()[0].label || 'Default camera');
     $('#btnPerm').hidden = true;
@@ -225,7 +234,7 @@ function closeCamBubble() {
 }
 
 // ---------- recording ----------
-let displayStream = null, micStream = null, audioCtx = null, recorder = null, chunks = [];
+let compositor = null, displayStream = null, micStream = null, audioCtx = null, recorder = null, chunks = [];
 let recBlob = null, recExt = 'webm', recMime = '';
 let startedAt = 0, pausedTotal = 0, pausedAt = 0, timerId = null, cancelled = false;
 
@@ -238,9 +247,7 @@ function show(id) {
 
 // ---------- fixed camera bubble on every tab (background.js moves it to whichever tab is active) ----------
 // Bubble on other tabs only while recording (before/after: camera stays off outside this tab).
-function bubbleWanted() {
-  return $('#optCam').checked && !pipWin && !$('#recording').hidden;
-}
+function bubbleWanted() { return false; } // camera is now drawn into the video itself (see compositor)
 function updateBubble() {
   const on = bubbleWanted();
   const state = { on, cam: savedDev.cam || '' };
@@ -261,7 +268,7 @@ async function startRecording() {
   try {
     // 1. camera bubble first (needs the click's user activation)
     // open the floating camera window now (Chrome only allows it right after a click); dropped below if not needed
-    if ($('#optCam').checked) { if (!camStream) await startCamPreview(); if (await openCamBubble()) updateBubble(); }
+    if ($('#optCam').checked) { if (!camStream) await startCamPreview(); if ($('#optSelfView').checked) await openCamBubble(); }
 
     // 2. screen / window / tab picker
     const h = +$('#optQuality').value;
@@ -275,11 +282,6 @@ async function startRecording() {
       monitorTypeSurfaces: 'include',
     });
 
-    // whole screen -> keep the floating window (static over everything).
-    // a tab or a window -> the floating window would not be in the video, so use the in-page bubble.
-    const surface = (displayStream.getVideoTracks()[0].getSettings() || {}).displaySurface;
-    if (pipWin && surface !== 'monitor') closeCamBubble();
-    updateBubble();
 
     // 3. microphone
     if ($('#optMic').checked) {
@@ -297,7 +299,15 @@ async function startRecording() {
       audioSources.forEach((s) => audioCtx.createMediaStreamSource(s).connect(dest));
       audioTracks = dest.stream.getAudioTracks();
     }
-    const finalStream = new MediaStream([...displayStream.getVideoTracks(), ...audioTracks]);
+    // 5. camera: drawn into every frame of the video at a fixed corner, so it never moves or
+    //    disappears whatever tab/app is on screen. The floating window is only your own mirror.
+    let videoTrack = displayStream.getVideoTracks()[0];
+    const camTrack = $('#optCam').checked && camStream ? camStream.getVideoTracks()[0] : null;
+    if (camTrack && window.MediaStreamTrackProcessor && window.MediaStreamTrackGenerator) {
+      compositor = startCompositor(videoTrack, camTrack, { corner: $('#optCamCorner').value, size: +$('#optCamSize').value });
+      videoTrack = compositor.track;
+    }
+    const finalStream = new MediaStream([videoTrack, ...audioTracks]);
 
     // user pressed Chrome's "Stop sharing"
     displayStream.getVideoTracks()[0].addEventListener('ended', () => { if (recorder && recorder.state !== 'inactive') recorder.stop(); });
@@ -369,6 +379,7 @@ $('#btnCancel').addEventListener('click', () => {
 });
 
 function cleanupStreams() {
+  if (compositor) { compositor.stop(); compositor = null; }
   clearInterval(timerId); timerId = null;
   stopStream(displayStream); displayStream = null;
   stopStream(micStream); micStream = null;
@@ -634,10 +645,76 @@ document.addEventListener('visibilitychange', () => {
 });
 // Header chip: is any camera open in this page right now?
 setInterval(() => {
-  const live = [camStream, testStream].some((st) => st && st.getVideoTracks().some((t) => t.readyState === 'live')) || !!pipWin
-    || !$('#recording').hidden && $('#optCam').checked;
+  const live = [camStream, testStream].some((st) => st && st.getVideoTracks().some((t) => t.readyState === 'live'));
   const chip = $('#camChip');
   chip.textContent = live ? '📷 Camera ON' : '📷 Camera OFF';
   chip.className = 'chip ' + (live ? 'on' : 'off');
 }, 500);
 try { $('#ver').textContent = 'v' + chrome.runtime.getManifest().version; } catch (e) { /* ignore */ }
+
+// ---------- compositor: screen + round camera -> one video track ----------
+// Driven by incoming frames (not timers), so it keeps running while this tab is in the background.
+function startCompositor(screenTrack, camTrack, o) {
+  const gen = new MediaStreamTrackGenerator({ kind: 'video' });
+  const writer = gen.writable.getWriter();
+  const canvas = new OffscreenCanvas(16, 16);
+  const g = canvas.getContext('2d');
+  let screen = null, cam = null, lastOut = 0, busy = false, stopped = false;
+
+  const drawCam = (W, H) => {
+    const base = Math.min(W, H);
+    const d = Math.round(base * o.size), m = Math.round(base * 0.035);
+    const x = o.corner.includes('right') ? W - d - m : m;
+    const y = o.corner.includes('top') ? m : H - d - m;
+    const cw = cam.displayWidth, ch = cam.displayHeight, sq = Math.min(cw, ch);
+    g.save();
+    g.beginPath(); g.arc(x + d / 2, y + d / 2, d / 2, 0, Math.PI * 2); g.closePath(); g.clip();
+    g.translate(x + d, y); g.scale(-1, 1); // mirror, like a selfie
+    g.drawImage(cam, (cw - sq) / 2, (ch - sq) / 2, sq, sq, 0, 0, d, d);
+    g.restore();
+    g.beginPath(); g.arc(x + d / 2, y + d / 2, d / 2, 0, Math.PI * 2);
+    g.lineWidth = Math.max(3, Math.round(d * 0.025)); g.strokeStyle = '#635bff'; g.stroke();
+  };
+
+  const render = async () => {
+    if (stopped || busy || !screen) return;
+    const now = performance.now();
+    if (now - lastOut < 30) return; // ~30 fps max
+    busy = true; lastOut = now;
+    try {
+      const W = screen.displayWidth, H = screen.displayHeight;
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      g.drawImage(screen, 0, 0, W, H);
+      if (cam) drawCam(W, H);
+      await writer.write(new VideoFrame(canvas, { timestamp: Math.round(now * 1000) }));
+    } catch (e) { console.warn('compositor', e); }
+    busy = false;
+  };
+
+  const pump = async (track, keep) => {
+    const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();
+    try {
+      while (!stopped) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        keep(value);
+        render();
+      }
+    } catch (e) { /* track ended */ }
+  };
+  pump(screenTrack, (f) => { if (screen) screen.close(); screen = f; });
+  pump(camTrack, (f) => { if (cam) cam.close(); cam = f; });
+
+  // if the screen track ends (Chrome's "Stop sharing"), end ours too so the recorder stops
+  screenTrack.addEventListener('ended', () => { try { gen.stop(); } catch (e) { /* ignore */ } });
+  return {
+    track: gen,
+    stop() {
+      stopped = true;
+      try { if (screen) screen.close(); if (cam) cam.close(); } catch (e) { /* ignore */ }
+      screen = cam = null;
+      writer.close().catch(() => {});
+      try { gen.stop(); } catch (e) { /* ignore */ }
+    },
+  };
+}
