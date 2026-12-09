@@ -237,8 +237,9 @@ function show(id) {
 }
 
 // ---------- fixed camera bubble on every tab (background.js moves it to whichever tab is active) ----------
+// Bubble on other tabs only while recording (before/after: camera stays off outside this tab).
 function bubbleWanted() {
-  return $('#optCam').checked && !pipWin && $('#review').hidden;
+  return $('#optCam').checked && !pipWin && !$('#recording').hidden;
 }
 function updateBubble() {
   const on = bubbleWanted();
@@ -621,3 +622,22 @@ window.addEventListener('beforeunload', (e) => {
 loadOptions();
 loadSettings();
 (async () => { const s = await getSettings(); if (!s.repo || !s.token) $('#btnUpload').title = 'Settings mein GitHub set karein'; })();
+
+// ---------- camera only runs when it is really needed ----------
+// Setup screen: preview only while this tab is on screen. Leave the tab -> camera off.
+document.addEventListener('visibilitychange', () => {
+  if (!$('#setup').hidden) {
+    if (document.hidden) stopCamPreview();
+    else if ($('#optCam').checked && !camStream) startCamPreview();
+  }
+  if (document.hidden && testStream) { stopStream(testStream); testStream = null; }
+});
+// Header chip: is any camera open in this page right now?
+setInterval(() => {
+  const live = [camStream, testStream].some((st) => st && st.getVideoTracks().some((t) => t.readyState === 'live')) || !!pipWin
+    || !$('#recording').hidden && $('#optCam').checked;
+  const chip = $('#camChip');
+  chip.textContent = live ? '📷 Camera ON' : '📷 Camera OFF';
+  chip.className = 'chip ' + (live ? 'on' : 'off');
+}, 500);
+try { $('#ver').textContent = 'v' + chrome.runtime.getManifest().version; } catch (e) { /* ignore */ }

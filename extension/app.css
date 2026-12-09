@@ -56,3 +56,6 @@ details b{color:var(--text)}
 #devPreview[hidden]{display:none}
 #btnPermSetup{margin-top:8px}
 .share input{color:var(--text);background:#0c0d1b}
+.chip{font-size:12px;font-weight:600;padding:3px 10px;border-radius:20px;margin-left:8px}
+.chip.on{background:#ff4d5a;color:#fff}.chip.off{background:#262944;color:var(--muted)}
+.ver{font-size:11px;color:var(--muted);font-weight:400}
